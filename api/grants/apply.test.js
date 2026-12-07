@@ -144,7 +144,7 @@ test("returns a safe error reference and logs only Supabase status/code on inser
 test("does not report success when the database rejects the insert", async () => {
   process.env.SUPABASE_URL = "https://example.supabase.co";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "test-only-key";
-  globalThis.fetch = async () => ({ ok: false, status: 500 });
+  globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({ code: "XX000" }) });
 
   const res = response();
   await handler({ method: "POST", body: validBody }, res);
