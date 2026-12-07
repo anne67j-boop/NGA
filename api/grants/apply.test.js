@@ -109,6 +109,38 @@ test("stores a valid synthetic submission and returns its reference", async () =
   assert.equal(res.body.emailSent, false);
 });
 
+test("returns a safe error reference and logs only Supabase status/code on insert rejection", async () => {
+  process.env.SUPABASE_URL = "https://example.supabase.co";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "test-only-key";
+  const originalError = console.error;
+  const logLines = [];
+  console.error = (...args) => logLines.push(args.join(" "));
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 403,
+    json: async () => ({
+      code: "42501",
+      message: "Sensitive database detail must not be logged",
+      details: "Applicant-specific data must not be logged",
+    }),
+  });
+
+  try {
+    const res = response();
+    await handler({ method: "POST", body: validBody }, res);
+    assert.equal(res.statusCode, 502);
+    assert.equal(res.body.code, "APPLICATION_SAVE_FAILED");
+    assert.match(res.body.errorReference, /^NGA-ERR-\\d{4}-[A-F0-9]{8}$/);
+    assert.match(res.body.message, new RegExp(res.body.errorReference));
+    const logs = logLines.join("\\n");
+    assert.match(logs, /"httpStatus":403/);
+    assert.match(logs, /"supabaseErrorCode":"42501"/);
+    assert.doesNotMatch(logs, /test@example.com|Test Applicant|Sensitive database detail|Applicant-specific data/);
+  } finally {
+    console.error = originalError;
+  }
+});
+
 test("does not report success when the database rejects the insert", async () => {
   process.env.SUPABASE_URL = "https://example.supabase.co";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "test-only-key";
