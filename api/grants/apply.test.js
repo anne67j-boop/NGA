@@ -130,9 +130,9 @@ test("returns a safe error reference and logs only Supabase status/code on inser
     await handler({ method: "POST", body: validBody }, res);
     assert.equal(res.statusCode, 502);
     assert.equal(res.body.code, "APPLICATION_SAVE_FAILED");
-    assert.match(res.body.errorReference, /^NGA-ERR-\\d{4}-[A-F0-9]{8}$/);
+    assert.match(res.body.errorReference, /^NGA-ERR-\d{4}-[A-F0-9]{8}$/);
     assert.match(res.body.message, new RegExp(res.body.errorReference));
-    const logs = logLines.join("\\n");
+    const logs = logLines.join("\n");
     assert.match(logs, /"httpStatus":403/);
     assert.match(logs, /"supabaseErrorCode":"42501"/);
     assert.doesNotMatch(logs, /test@example.com|Test Applicant|Sensitive database detail|Applicant-specific data/);
