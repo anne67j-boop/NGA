@@ -74,12 +74,49 @@ export default async function handler(req, res) {
       email, phone, street_address: address, city, state, postal_code: postalCode, purpose, income_range: incomeRange,
       application_data: { certification, signature }, status: "SUBMITTED",
     };
-    const saved = await db("grant_applications?select=id,reference_id,submitted_at", {
-      method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(record),
+    const errorReference = () => "NGA-ERR-" + new Date().getUTCFullYear() + "-" + randomBytes(4).toString("hex").toUpperCase();
+    const safeCode = (value) => typeof value === "string" && /^[A-Z0-9_]{1,64}$/.test(value) ? value : "UNKNOWN";
+    const failedResponse = (res, reference) => reply(res, 502, {
+      code: "APPLICATION_SAVE_FAILED",
+      errorReference: reference,
+      message: "The application could not be saved. Please try again later. Support reference: " + reference,
     });
-    if (!saved.ok) {
-      return reply(res, 502, { message: "The application could not be saved. Please try again later." });
+
+    let saved;
+    try {
+      saved = await db("grant_applications?select=id,reference_id,submitted_at", {
+        method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(record),
+      });
+    } catch (error) {
+      const reference = errorReference();
+      const transportCode = safeCode(error && typeof error === "object" ? error.code : "");
+      console.error("NGA_INTAKE_DATABASE_REQUEST_FAILED", JSON.stringify({
+        event: "NGA_INTAKE_DATABASE_REQUEST_FAILED",
+        errorReference: reference,
+        operation: "insert_grant_application",
+        httpStatus: null,
+        supabaseErrorCode: "NETWORK_ERROR",
+        transportCode,
+        timestamp: new Date().toISOString(),
+      }));
+      return failedResponse(res, reference);
     }
+
+    if (!saved.ok) {
+      const reference = errorReference();
+      const failure = await saved.json().catch(() => null);
+      const supabaseErrorCode = safeCode(failure && typeof failure === "object" ? failure.code : "");
+      console.error("NGA_INTAKE_DATABASE_INSERT_REJECTED", JSON.stringify({
+        event: "NGA_INTAKE_DATABASE_INSERT_REJECTED",
+        errorReference: reference,
+        operation: "insert_grant_application",
+        httpStatus: saved.status,
+        supabaseErrorCode,
+        timestamp: new Date().toISOString(),
+      }));
+      return failedResponse(res, reference);
+    }
+
     const [row] = await saved.json();
     let emailSent = false;
     try { emailSent = await emailReceipt(record); } catch { emailSent = false; }
