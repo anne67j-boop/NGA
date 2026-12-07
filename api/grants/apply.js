@@ -75,7 +75,7 @@ export default async function handler(req, res) {
       application_data: { certification, signature }, status: "SUBMITTED",
     };
     const errorReference = () => "NGA-ERR-" + new Date().getUTCFullYear() + "-" + randomBytes(4).toString("hex").toUpperCase();
-    const safeCode = (value) => typeof value === "string" && /^[A-Z0-9_]{1,64}$/.test(value) ? value : "UNKNOWN";
+    const safeCode = (value) => { const code = typeof value === "string" ? value.toUpperCase() : ""; return /^[A-Z0-9_]{1,64}$/.test(code) ? code : "UNKNOWN"; };
     const failedResponse = (res, reference) => reply(res, 502, {
       code: "APPLICATION_SAVE_FAILED",
       errorReference: reference,
